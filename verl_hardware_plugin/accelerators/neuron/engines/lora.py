@@ -3,6 +3,7 @@
 
 """LoRA adapters on the TorchTitan Neuron actor and their PEFT-named export."""
 
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from math import prod
@@ -140,14 +141,18 @@ class AdapterGather:
         self.numel, self.groups, self.device = numel, groups, device
 
     def __call__(self, model_parts):
+        started = time.monotonic()
         factors = _factors(model_parts)
         words = torch.zeros(self.numel, dtype=torch.int32, device=self.device)
         for name, shard in self.owned.items():
             value = factors[name]
             local = value.to_local() if isinstance(value, DTensor) else value
             _write(words, self.offsets[name][0], shard, local.to(self.device))
+        packed = time.monotonic()
         sum_int32(words, self.groups)
+        reduced = time.monotonic()
         values = words.cpu().view(torch.float32)
+        self.timing = {"pack": packed - started, "reduce": reduced - packed, "download": time.monotonic() - reduced}
         return {name: values[start : start + prod(shape)].view(shape) for name, (start, shape) in self.offsets.items()}
 
 

@@ -156,6 +156,7 @@ class NeuronNixlCheckpointEngine(CheckpointEngine):
                 return {}
             return {
                 "timing_s/neuron_nixl/gather": self.engine.adapter_gather_s,
+                **{f"timing_s/neuron_nixl/gather_{k}": v for k, v in self.engine.adapter_gather.timing.items()},
                 "timing_s/neuron_nixl/send": time.monotonic() - started,
             }
         buckets = self.layout.buckets

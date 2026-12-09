@@ -347,8 +347,12 @@ class TorchTitanNeuronEngineWithLMHead(TorchTitanEngineWithLMHead):
     def _adapter_tensors(self):
         started = time.monotonic()
         if self.adapter_gather is None:
-            groups = mesh_axis_groups(self.parallel_dims)
-            self.adapter_gather = AdapterGather(self.module, groups, self.checkpointer.pg, self.trainer.device)
+            if os.environ.get("VERL_NEURON_LORA_GATHER") == "host":
+                groups, device = [self.checkpointer.pg], torch.device("cpu")
+            else:
+                groups, device = mesh_axis_groups(self.parallel_dims), self.trainer.device
+            self.adapter_gather = AdapterGather(self.module, groups, self.checkpointer.pg, device)
+            logger.warning("LoRA adapter gather on %s over %d group(s)", device, len(groups))
         factors = self.adapter_gather(self.module)
         adapters = adapter_tensors(
             self.module, factors, self.checkpointer.sd_adapter.to_hf, self.model_config.hf_config
